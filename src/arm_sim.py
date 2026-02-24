@@ -1,57 +1,123 @@
 import math
 import sys
 
+L1 = 1.0
+L2 = 1.0
 
-L1 = 1 # Length of link 1 (meters)
-L2 = 1 # Length o flink 2 
 
 def deg_to_rad(deg: float) -> float:
-      """Convert degrees to radians."""
-      return deg*math.pi/180.0
+    return deg * math.pi / 180.0
+
+
+def rad_to_deg(rad: float) -> float:
+    return rad * 180.0 / math.pi
+
 
 def fk_2link(theta1_rad: float, theta2_rad: float) -> tuple[float, float, float, float]:
-      x1 = L1 * math.cos(theta1_rad)
-      y1 = L1 * math.sin(theta1_rad)
-      
-      x2 = x1 +L2*math.cos(theta1_rad + theta2_rad)
-      y2 = y1 +L2*math.sin(theta1_rad + theta2_rad)
+    """Return (x_elbow, y_elbow, x_tip, y_tip)."""
+    x1 = L1 * math.cos(theta1_rad)
+    y1 = L1 * math.sin(theta1_rad)
+    x2 = x1 + L2 * math.cos(theta1_rad + theta2_rad)
+    y2 = y1 + L2 * math.sin(theta1_rad + theta2_rad)
+    return x1, y1, x2, y2
 
-      return x1, y1, x2, y2
+
+def ik_2link(x: float, y: float) -> list[tuple[float, float]]:
+    """Return a list of (theta1_rad, theta2_rad) solutions."""
+    r2 = x * x + y * y
+    r = math.sqrt(r2)
+
+    if r > (L1 + L2) or r < abs(L1 - L2):
+        return []
+
+    c2 = (r2 - L1 * L1 - L2 * L2) / (2.0 * L1 * L2)
+    c2 = max(-1.0, min(1.0, c2))
+
+    theta2_a = math.acos(c2)
+    theta2_b = -math.acos(c2)
+
+    sols: list[tuple[float, float]] = []
+    for theta2 in (theta2_a, theta2_b):
+        k1 = L1 + L2 * math.cos(theta2)
+        k2 = L2 * math.sin(theta2)
+        theta1 = math.atan2(y, x) - math.atan2(k2, k1)
+        sols.append((theta1, theta2))
+
+    return sols
+
+
+def print_help() -> None:
+    print("\nCommands:")
+    print("  fk <theta1_deg> <theta2_deg>    -> forward kinematics")
+    print("  ik <x> <y>                      -> inverse kinematics (prints 0/2 solutions)")
+    print("  q                               -> quit")
+    print("Examples:")
+    print("  fk 0 90")
+    print("  ik 1 1\n")
 
 
 def main() -> None:
-
-    print("2D Robtot Amr Simulator - Fk Calculator")
-    print("Python Verion:", sys.version.split()[0])
-    print (f"Link lengths: L1 = {L1}, L2 = {L2}")
-    print("\nEnter angles as theta1 theta2 (in degrees)")
-    print("Examples: 0 0 | 90 0 | 0 90 | 45 45 | -45 45")
-    print("Type 'q' to quit.\n")
+    print("2D Robot Arm Simulator - FK + IK (interactive)")
+    print("Python version:", sys.version.split()[0])
+    print(f"Link lengths: L1={L1}, L2={L2}")
+    print_help()
 
     while True:
-          user = input("angles>").strip()
-          if user.lower() in ("q", "quit", "exit"):
-                print("Bye Bye :)")
-                break
-          parts = user.split()
-          if len(parts) != 2:
-                print("Invalid input. Please enter two angles separated by space.")
+        user = input("cmd> ").strip()
+        if not user:
+            continue
+        if user.lower() in ("q", "quit", "exit"):
+            print("Bye Bye :)")
+            break
+        if user.lower() in ("h", "help", "?"):
+            print_help()
+            continue
+
+        parts = user.split()
+        cmd = parts[0].lower()
+
+        if cmd == "fk":
+            if len(parts) != 3:
+                print("Usage: fk <theta1_deg> <theta2_deg>")
                 continue
-          
-          try: 
-                theta1_deg = float(parts[0])
-                theta2_deg = float(parts[1])
-          except ValueError:
-                print("Invalid input. Please enter valid numbers for angles.")
+            try:
+                t1_deg = float(parts[1])
+                t2_deg = float(parts[2])
+            except ValueError:
+                print("FK angles must be numbers. Example: fk 30 45")
                 continue
-          
-          t1 = deg_to_rad(theta1_deg)
-          t2 = deg_to_rad(theta2_deg)
-          x1, y1, x2, y2 = fk_2link(t1, t2)
-          
-          print(f"Elbow: ({x1:0.3f}, {y1:0.3f})")
-          print(f"Tip: ({x2:.3f}, {y2:0.3f})\n")
+
+            x1, y1, x2, y2 = fk_2link(deg_to_rad(t1_deg), deg_to_rad(t2_deg))
+            print(f"Elbow: ({x1:.3f}, {y1:.3f})")
+            print(f"Tip:   ({x2:.3f}, {y2:.3f})\n")
+
+        elif cmd == "ik":
+            if len(parts) != 3:
+                print("Usage: ik <x> <y>")
+                continue
+            try:
+                x = float(parts[1])
+                y = float(parts[2])
+            except ValueError:
+                print("IK target must be numbers. Example: ik 1 1")
+                continue
+
+            sols = ik_2link(x, y)
+            print(f"IK target: ({x:.3f}, {y:.3f})")
+            print("Solutions found:", len(sols))
+
+            if not sols:
+                print("Unreachable target.\n")
+                continue
+
+            for i, (t1, t2) in enumerate(sols, start=1):
+                x1, y1, x2, y2 = fk_2link(t1, t2)
+                print(f"Solution {i}: theta1={rad_to_deg(t1):.1f}°, theta2={rad_to_deg(t2):.1f}°")
+                print(f"           FK tip=({x2:.3f}, {y2:.3f})\n")
+
+        else:
+            print("Unknown command. Type 'help' for options.\n")
 
 
 if __name__ == "__main__":
-        main()
+    main()
