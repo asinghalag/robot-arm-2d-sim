@@ -46,14 +46,45 @@ def ik_2link(x: float, y: float) -> list[tuple[float, float]]:
     return sols
 
 
+def pick_solution(solutions: list[tuple[float, float]], mode: str | None) -> list[tuple[float, float]]:
+    """
+    mode:
+      None -> return all
+      'up' -> return elbow-up (typically negative theta2)
+      'down' -> return elbow-down (typically positive theta2)
+    """
+    if mode is None:
+        return solutions
+
+    mode = mode.lower()
+    if mode not in ("up", "down"):
+        return solutions
+
+    # Convention used here:
+    # theta2 > 0  -> "down"
+    # theta2 < 0  -> "up"
+    if mode == "down":
+        for t1, t2 in solutions:
+            if t2 >= 0:
+                return [(t1, t2)]
+    else:  # up
+        for t1, t2 in solutions:
+            if t2 <= 0:
+                return [(t1, t2)]
+
+    # fallback (shouldn't happen often)
+    return [solutions[0]]
+
 def print_help() -> None:
     print("\nCommands:")
-    print("  fk <theta1_deg> <theta2_deg>    -> forward kinematics")
-    print("  ik <x> <y>                      -> inverse kinematics (prints 0/2 solutions)")
-    print("  q                               -> quit")
+    print("  fk <theta1_deg> <theta2_deg>         -> forward kinematics")
+    print("  ik <x> <y> [up|down]                 -> inverse kinematics")
+    print("  q                                    -> quit")
     print("Examples:")
     print("  fk 0 90")
-    print("  ik 1 1\n")
+    print("  ik 1 1")
+    print("  ik 1 1 up")
+    print("  ik 1 1 down\n")
 
 
 def main() -> None:
@@ -92,8 +123,8 @@ def main() -> None:
             print(f"Tip:   ({x2:.3f}, {y2:.3f})\n")
 
         elif cmd == "ik":
-            if len(parts) != 3:
-                print("Usage: ik <x> <y>")
+            if len(parts) not in (3, 4):
+                print("Usage: ik <x> <y> [up|down]")
                 continue
             try:
                 x = float(parts[1])
@@ -102,18 +133,28 @@ def main() -> None:
                 print("IK target must be numbers. Example: ik 1 1")
                 continue
 
-            sols = ik_2link(x, y)
-            print(f"IK target: ({x:.3f}, {y:.3f})")
-            print("Solutions found:", len(sols))
+            mode = parts[3].lower() if len(parts) == 4 else None
 
+            # Small reach info
+            dist = math.sqrt(x * x + y * y)
+            print(f"IK target: ({x:.3f}, {y:.3f})  distance={dist:.3f}  max_reach={L1+L2:.3f}")
+
+
+            sols = ik_2link(x, y)
             if not sols:
-                print("Unreachable target.\n")
+                print("Solutions found: 0 (unreachable)\n")
                 continue
 
-            for i, (t1, t2) in enumerate(sols, start=1):
+            chosen = pick_solution(sols, mode)
+            print("Solutions found:", len(chosen), ("(filtered)" if mode else ""))
+
+            for i, (t1, t2) in enumerate(chosen, start=1):
                 x1, y1, x2, y2 = fk_2link(t1, t2)
                 print(f"Solution {i}: theta1={rad_to_deg(t1):.1f}°, theta2={rad_to_deg(t2):.1f}°")
-                print(f"           FK tip=({x2:.3f}, {y2:.3f})\n")
+                print(f"           Elbow=({x1:.3f}, {y1:.3f})  Tip=({x2:.3f}, {y2:.3f})\n")
+
+
+            
 
         else:
             print("Unknown command. Type 'help' for options.\n")
