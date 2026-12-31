@@ -47,4 +47,8 @@ For `fk 0 90`, the expected elbow and tip are (1, 0) and (1, 1). For `ik 1 1`, t
 
 The current model is kinematic and assumes unrestricted joints; it does not model dynamics, singularity analysis, obstacles or continuous trajectories. At workspace boundaries, the solver can return coincident branches. Future work includes numerical IK, joint limits, visualization and trajectory planning.
 
+## Verification
+
+A local smoke check confirmed the forward solution at `(0°, 90°)`, both inverse branches for `(1, 1)`, and rejection of `(3, 0)` as unreachable. Both returned inverse solutions were evaluated with forward kinematics.
+
 [Engineering portfolio](https://asinghalag.github.io/)
